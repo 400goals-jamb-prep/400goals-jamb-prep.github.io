@@ -1,0 +1,56 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == '6JBdIrScAyTF9tahDMDaxLT7hT33';
+    }
+    function userPath() {
+      return /databases/$(database)/documents/users/$(request.auth.uid);
+    }
+    function isStudent() {
+      return request.auth != null && exists(userPath());
+    }
+    function mySid() {
+      return get(userPath()).data.sid;
+    }
+    // Subjects, topics, notes and questions
+    match /site/{id} {
+      allow read: if isAdmin() || isStudent();
+      allow write: if isAdmin();
+    }
+    match /topics/{id} {
+      allow read: if isAdmin() || isStudent();
+      allow write: if isAdmin();
+    }
+    // Student records
+    match /users/{uid} {
+      allow get: if isAdmin() || (request.auth != null && request.auth.uid == uid);
+      allow list, write: if isAdmin();
+    }
+    match /students/{sid} {
+      allow get: if isAdmin() || (isStudent() && mySid() == sid);
+      allow list, write: if isAdmin();
+    }
+    // Holds only a number that the login page needs
+    match /logins/{sid} {
+      allow get: if true;
+      allow list, write: if isAdmin();
+    }
+    // Scores: students add and see only their own, and cannot change them
+    match /results/{id} {
+      allow read: if isAdmin() || (isStudent() && resource.data.sid == mySid());
+      allow create: if isStudent()
+        && request.resource.data.keys().hasOnly(['sid', 'topic', 'tname', 'subject', 'm', 'n', 'at'])
+        && request.resource.data.keys().hasAll(['sid', 'topic', 'tname', 'subject', 'm', 'n', 'at'])
+        && request.resource.data.sid == mySid()
+        && request.resource.data.topic is string && request.resource.data.topic.size() < 200
+        && request.resource.data.tname is string && request.resource.data.tname.size() < 200
+        && request.resource.data.subject is string && request.resource.data.subject.size() < 200
+        && request.resource.data.m is int && request.resource.data.n is int
+        && request.resource.data.m >= 0 && request.resource.data.m <= request.resource.data.n
+        && request.resource.data.n > 0 && request.resource.data.n <= 500
+        && request.resource.data.at == request.time;
+      allow delete: if isAdmin();
+    }
+  }
+}

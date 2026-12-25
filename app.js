@@ -1,0 +1,177 @@
+import {initializeApp,deleteApp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js';
+import {getAuth,initializeAuth,inMemoryPersistence,browserLocalPersistence,browserSessionPersistence,setPersistence,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,connectAuthEmulator} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js';
+import {getFirestore,connectFirestoreEmulator,doc,getDoc,getDocs,addDoc,collection,query,where,orderBy,limit,writeBatch,runTransaction,serverTimestamp} from 'https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js';
+
+const app=initializeApp(FIREBASE),auth=getAuth(app),db=getFirestore(app);
+const TEST=location.hostname==='localhost'&&location.search==='?test';
+const testAuth=a=>TEST&&connectAuthEmulator(a,'http://localhost:9099',{disableWarnings:true});
+testAuth(auth);if(TEST)connectFirestoreEmulator(db,'localhost',8080);
+
+const $=i=>document.getElementById(i),L='ABCD',clone=x=>JSON.parse(JSON.stringify(x));
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const uid8=()=>Math.random().toString(36).slice(2,10);
+const lines=s=>(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
+const ref=(...p)=>doc(db,...p);
+
+// ---------- state ----------
+let U=null,IDX={subjects:[]},T={},students=[],results=[],made=null,busy=false,loginMsg='';
+const blank=()=>({view:'',topic:'',filter:'',edit:null,quiz:null,last:null,draft:{}});
+let S=blank();
+const store=()=>{if(U)try{sessionStorage.setItem('jamb',JSON.stringify({uid:U.uid,S}))}catch(e){}};
+const topics=()=>IDX.subjects.flatMap(s=>s.topics.map(t=>({s,t,id:t.id}))),find=id=>topics().find(x=>x.id===id);
+const pct=r=>r.length?Math.round(r.reduce((a,x)=>a+x.m/x.n,0)/r.length*100):null;
+const when=r=>r.at?r.at.toDate().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'}):'today';
+
+// ---------- database ----------
+async function loadTopic(id){if(id&&!T[id]){const d=await getDoc(ref('topics',id));if(d.exists())T[id]=d.data()}return T[id]}
+// Changes one topic and the menu of topics together, so they can never disagree
+async function change(id,fn){let out,idx;await runTransaction(db,async t=>{
+  const a=await t.get(ref('site','index')),b=id?await t.get(ref('topics',id)):null;
+  idx=a.exists()?a.data():{subjects:[]};out=fn(idx,b&&b.exists()?b.data():null);
+  if(id){if(out){const e=idx.subjects.flatMap(s=>s.topics).find(x=>x.id===id);if(e)e.n=out.qs.length;t.set(ref('topics',id),out)}else t.delete(ref('topics',id))}
+  t.set(ref('site','index'),idx)});IDX=idx;if(id){if(out)T[id]=out;else delete T[id]}}
+const newTopic=()=>({notes:[],example:'',examples:[],qs:[]});
+const subjectIn=(idx,name)=>{let s=idx.subjects.find(x=>slug(x.name)===slug(name));if(!s)idx.subjects.push(s={id:(slug(name)||'subject')+'-'+uid8(),name,topics:[]});return s};
+// Adds ready-made content. Questions already there are left alone.
+async function importSubjects(subs){let added=0;for(const s of subs)for(const t of s.topics){
+  const old=topics().find(x=>slug(x.s.name)===slug(s.name)&&slug(x.t.name)===slug(t.name)),id=old?old.id:slug(s.name+' '+t.name).slice(0,60)+'-'+uid8();let n=0;
+  await change(id,(idx,d)=>{n=0;d=d||newTopic();const sub=subjectIn(idx,s.name);let e=sub.topics.find(x=>x.id===id);if(!e)sub.topics.push(e={id,name:t.name,n:0,video:''});
+    if(t.video)e.video=t.video;if(t.notes.length)d.notes=t.notes;if(t.example)d.example=t.example;
+    if((t.examples||[]).length)d.examples=t.examples.map(x=>({q:x[0],s:x.slice(1)}));
+    for(const q of t.qs)if(!d.qs.some(x=>x.q===q[0])){d.qs.push({id:uid8(),q:q[0],o:q[1],a:q[2],s:q[3]});n++}return d});added+=n}return added}
+
+// ---------- student logins ----------
+const mail=(sid,v)=>`${sid}.${v}@students.${FIREBASE.projectId}.firebaseapp.com`;
+const newPass=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789',r=crypto.getRandomValues(new Uint32Array(8));return[...r].map(x=>a[x%a.length]).join('')};
+async function withMaker(fn){const a2=initializeApp(FIREBASE,'maker-'+uid8()),au=initializeAuth(a2,{persistence:inMemoryPersistence});testAuth(au);try{return await fn(au)}finally{await deleteApp(a2)}}
+async function makeLogin(au,sid,v){const pass=newPass();for(let i=0;i<30;i++,v++)try{const c=await createUserWithEmailAndPassword(au,mail(sid,v),pass);return{pass,v,uid:c.user.uid}}catch(e){if(e.code!=='auth/email-already-in-use')throw e}throw Error('Could not make a login for '+sid)}
+async function addStudents(names,cls){const out=[];try{await withMaker(async au=>{for(const name of names){
+  const base=slug(name).split('-').slice(0,2).join('.')||'student';let sid=base,n=2;while(students.some(s=>s.sid===sid))sid=base+n++;
+  const k=await makeLogin(au,sid,1),b=writeBatch(db),rec={name,cls,uid:k.uid,v:k.v};b.set(ref('students',sid),rec);b.set(ref('users',k.uid),{sid});b.set(ref('logins',sid),{v:k.v});await b.commit();
+  students.push({sid,...rec});out.push({name,sid,pass:k.pass})}})}finally{if(out.length)made=out}}
+async function resetPass(sid){const s=students.find(x=>x.sid===sid);await withMaker(async au=>{const k=await makeLogin(au,sid,s.v+1),b=writeBatch(db);
+  b.delete(ref('users',s.uid));b.set(ref('users',k.uid),{sid});b.update(ref('students',sid),{uid:k.uid,v:k.v});b.set(ref('logins',sid),{v:k.v});await b.commit();Object.assign(s,{uid:k.uid,v:k.v});made=[{name:s.name,sid,pass:k.pass}]})}
+async function removeStudent(sid){const s=students.find(x=>x.sid===sid);
+  let b=writeBatch(db);b.delete(ref('users',s.uid));b.delete(ref('logins',sid));await b.commit();
+  const r=(await getDocs(query(collection(db,'results'),where('sid','==',sid)))).docs;for(let i=0;i<r.length;i+=400){b=writeBatch(db);r.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}
+  b=writeBatch(db);b.delete(ref('students',sid));await b.commit();students=students.filter(x=>x.sid!==sid);results=results.filter(x=>x.sid!==sid)}
+
+// ---------- page pieces ----------
+const fld=(id,lab,val='',x='')=>`<label for="${id}">${lab}<input id="${id}" value="${esc(val)}" ${x}></label>`;
+const area=(id,lab,val='',x='')=>`<label for="${id}">${lab}<textarea id="${id}" ${x}>${esc(val)}</textarea></label>`;
+const bar=p=>`<div class="bar"><i style="width:${p||0}%"></i></div>`;
+const choose=(id,val)=>`<select id="${id}">${IDX.subjects.map(s=>`<optgroup label="${esc(s.name)}">${s.topics.map(t=>`<option value="${esc(t.id)}" ${val===t.id?'selected':''}>${esc(t.name)}</option>`).join('')}</optgroup>`).join('')}</select>`;
+const vid=t=>/^https:\/\//.test(t.video||'')?`<a class="btn" href="${esc(t.video)}" target="_blank" rel="noopener">Watch the video</a>`:'';
+const saveRow='<div class="row"><button class="main" type="submit">Save</button><button type="button" data-do="cancel">Cancel</button></div>';
+const notes=a=>{let h='',u=[];const end=()=>{if(u.length)h+='<ul>'+u.join('')+'</ul>';u=[]};a.forEach(n=>{if(n.startsWith('# ')){end();h+='<h2>'+esc(n.slice(2))+'</h2>'}else u.push('<li>'+esc(n)+'</li>')});end();return h};
+const steps=a=>a.length?`<ol>${a.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'';
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const list=(h,act,word)=>`<h1 tabindex="-1">${h}</h1>${topics().length?'':'<p>Your teacher has not added any topics yet.</p>'}${IDX.subjects.filter(s=>s.topics.length).map(s=>`<h2>${esc(s.name)}</h2>${s.topics.map(t=>`<div class="it"><div>${esc(t.name)}<br><span class="mute">${t.n} questions</span></div><button data-do="${act}" data-k="${esc(t.id)}" ${act==='start'&&!t.n?'disabled':''}>${word}</button></div>`).join('')}`).join('')}`;
+const MENU={admin:[['dash','Dashboard'],['topics','Subjects and topics'],['bank','Question bank'],['videos','Videos'],['students','Students'],['results','Results']],
+ student:[['home','Home'],['study','Study'],['practice','Practice'],['fix','Corrections'],['scores','My scores']]};
+
+const V={
+login(){return `<div class="login"><h1 tabindex="-1">Sign in</h1><form id="flogin">${fld('loginuser','Username or email','','autocomplete="username" autocapitalize="none" spellcheck="false" required')}${fld('loginpass','Password','','type="password" autocomplete="current-password" required')}<label class="check"><input type="checkbox" id="keep">Keep me signed in on this device</label><button class="main" type="submit">Sign in</button></form><p class="bad" role="alert">${esc(loginMsg)}</p><p class="mute">Students: ask your teacher for your username, or for a new password if you forgot yours.</p></div>`},
+dash(){const p=pct(results);return `<h1 tabindex="-1">Dashboard</h1>${topics().length?'':'<p>There are no topics yet. You can start with the 8 topics and 55 questions from the sample.</p><div class="row"><button class="go" data-do="starter">Load the starter content</button></div>'}
+<div class="nums"><div><b>${students.length}</b>students</div><div><b>${topics().length}</b>topics</div><div><b>${topics().reduce((a,x)=>a+x.t.n,0)}</b>questions</div><div><b>${p==null?'–':p+'%'}</b>average score</div></div>
+${topics().length?`<h2>Average score by subject</h2>${IDX.subjects.map(s=>{const p=pct(results.filter(r=>r.subject===s.name));return `<p>${esc(s.name)}: ${p==null?'no scores yet':p+'%'}${bar(p)}</p>`}).join('')}`:''}${results.length>=500?'<p class="mute">Averages use the latest 500 practices.</p>':''}`},
+topics(){const e=S.edit,x=e&&e.k?find(e.k):null,d=x?T[x.id]:null;return `<h1 tabindex="-1">Subjects and topics</h1>${e&&(!e.k||d)?`<form id="ftopic">${x?'':`<label for="tsub">Subject<select id="tsub">${IDX.subjects.map(s=>`<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('')}</select></label>`}${fld('tname','Topic name',x?x.t.name:'','required')}${area('tnotes','Notes, one point on each line. Start a line with # to make it a heading',d?d.notes.join('\n'):'','rows="12"')}${area('texs','Worked examples, one on each line. Put | between the question and each step',d?d.examples.map(e=>[e.q,...e.s].join(' | ')).join('\n'):'','rows="6"')}${fld('tex','Short example',d?d.example:'')}${saveRow}</form>`:`<div class="row"><button class="main" data-do="newtopic" ${IDX.subjects.length?'':'disabled'}>Add a topic</button></div><form id="fsub">${fld('sname','Add a subject','','required placeholder="For example, Biology"')}<div><button type="submit">Save subject</button></div></form>`}
+${IDX.subjects.map(s=>`<h2>${esc(s.name)}</h2>${s.topics.map(t=>`<div class="it"><div>${esc(t.name)}<br><span class="mute">${t.n} questions</span></div><div><button data-do="edtopic" data-k="${esc(t.id)}">Edit</button> <button data-do="deltopic" data-k="${esc(t.id)}">Delete</button></div></div>`).join('')||`<p class="mute">No topics yet.</p><button data-do="delsub" data-k="${esc(s.id)}">Delete subject</button>`}`).join('')}`},
+bank(){const e=S.edit,d=T[S.filter],x=find(S.filter);if(!x)return '<h1 tabindex="-1">Question bank</h1><p>Add a subject and a topic first.</p><button class="main" data-view="topics">Subjects and topics</button>';
+if(e&&d){const q=e.i?d.qs.find(q=>q.id===e.i):{q:'',o:['','','',''],a:0,s:[]};if(q)return `<h1 tabindex="-1">${e.i?'Edit question':'Add a question'}</h1><p>${esc(x.s.name)}: ${esc(x.t.name)}</p><form id="fq">${area('qtext','Question',q.q,'required')}<div class="two">${q.o.map((o,i)=>fld('q'+L[i],'Option '+L[i],o,'required')).join('')}</div><label for="qans">Correct answer<select id="qans">${[0,1,2,3].map(i=>`<option value="${i}" ${q.a===i?'selected':''}>${L[i]}</option>`).join('')}</select></label>${area('qsteps','Explanation, one step on each line',q.s.join('\n'))}${saveRow}</form>`}
+return `<h1 tabindex="-1">Question bank</h1><label for="filter">Topic${choose('filter',S.filter)}</label><div class="row"><button class="main" data-do="newq">Add a question to this topic</button></div>
+${d?d.qs.map(q=>`<div class="it"><div>${esc(q.q)}<br><span class="good">${L[q.a]}: ${esc(q.o[q.a])}</span></div><div><button data-do="edq" data-i="${esc(q.id)}">Edit</button> <button data-do="delq" data-i="${esc(q.id)}">Delete</button></div></div>`).join('')||'<p class="mute">No questions yet.</p>':''}
+<h2>Add many at once from Google Sheets</h2><p>In the sheet, open the Questions, Notes or Worked examples tab, choose File, Download, Comma-separated values, then choose that file here. Questions already in the bank are skipped.</p><label for="csv">CSV file<input type="file" id="csv" accept=".csv,text/csv"></label>`},
+videos(){return `<h1 tabindex="-1">Videos</h1><p>Paste a YouTube link beside a topic. Students then see a "Watch the video" button there. Leave it empty to remove the video.</p>${topics().map(x=>`<form data-video="${esc(x.id)}">${fld('v-'+esc(x.id),esc(x.s.name)+': '+esc(x.t.name),x.t.video,'placeholder="https://" inputmode="url"')}<div><button type="submit">Save video</button></div></form>`).join('')||'<p>Add a topic first.</p>'}`},
+students(){return `<h1 tabindex="-1">Students</h1>${made?`<div class="ask"><h2>New login details</h2><p><b>Copy these now.</b> The passwords are not shown again.</p><pre id="made">${made.map(m=>esc(`${m.name}  |  username: ${m.sid}  |  password: ${m.pass}`)).join('\n')}</pre><div class="row"><button class="main" data-do="copymade">Copy</button><button data-do="hidemade">I have saved them</button></div></div>`:''}
+<form id="fst">${area('stnames','Student names, one on each line','','required placeholder="Amina Bello"')}${fld('stcls','Class','SS3 A','required')}<div><button class="main" type="submit">Create logins</button></div></form>
+${students.map(s=>`<div class="it"><div>${esc(s.name)}<br><span class="mute">${esc(s.cls)}, username: ${esc(s.sid)}</span></div><div><button data-do="newpass" data-k="${esc(s.sid)}">New password</button> <button data-do="delst" data-k="${esc(s.sid)}">Remove</button></div></div>`).join('')||'<p class="mute">No students yet.</p>'}`},
+results(){const by=[...new Set(results.map(r=>r.topic))].map(k=>{const r=results.filter(x=>x.topic===k);return{n:r[0].subject+': '+r[0].tname,p:pct(r),c:r.length}}).sort((a,b)=>a.p-b.p);
+return `<h1 tabindex="-1">Results</h1>${results.length?'':'<p>No student has practised yet.</p>'}${by.length?`<h2>Topics, weakest first</h2>${by.map(t=>`<p>${esc(t.n)}: ${t.p}% from ${t.c} practice${t.c>1?'s':''}${bar(t.p)}</p>`).join('')}`:''}
+${students.length?'<h2>Students</h2>':''}${students.map(s=>{const r=results.filter(x=>x.sid===s.sid),p=pct(r);return `<details><summary>${esc(s.name)}: ${p==null?'not started':p+'%'} <span class="mute">(${esc(s.sid)})</span></summary>${r.map(x=>`<p>${esc(x.tname)}: ${x.m}/${x.n}, ${when(x)}${bar(x.m/x.n*100)}</p>`).join('')}</details>`}).join('')}${results.length>=500?'<p class="mute">Showing the latest 500 practices.</p>':''}`},
+home(){return `<h1 tabindex="-1">Welcome, ${esc(U.name)}</h1><p>Study a topic, answer the questions, then go through your corrections.</p>${IDX.subjects.filter(s=>s.topics.length).map(s=>{const n=s.topics.filter(t=>results.some(r=>r.topic===t.id)).length;return `<p>${esc(s.name)}: ${n} of ${s.topics.length} topics practised${bar(n/s.topics.length*100)}</p>`}).join('')}<div class="row"><button class="go" data-view="study">Start studying</button></div>`},
+study(){const x=find(S.topic),d=T[S.topic];if(!x||!d)return list('Study','open','Read');return `<p class="mute">${esc(x.s.name)}</p><h1 tabindex="-1">${esc(x.t.name)}</h1>${notes(d.notes)}${d.examples.length?`<h2>Worked examples</h2>${d.examples.map((e,i)=>`<div class="ex"><b>${i+1}. ${esc(e.q)}</b>${steps(e.s)}</div>`).join('')}`:''}${d.example?`<h2>Example</h2><p>${esc(d.example)}</p>`:''}
+<div class="row">${d.qs.length?`<button class="go" data-do="start" data-k="${esc(x.id)}">Practise ${Math.min(10,d.qs.length)} questions</button>`:''}${d.qs.length>10?`<button data-do="start" data-all="1" data-k="${esc(x.id)}">Practise all ${d.qs.length}</button>`:''}${vid(x.t)}<button data-do="ask">Ask AI to explain</button><button data-do="all">All topics</button></div>`},
+practice(){const z=S.quiz;if(!z)return list('Practice','start','Practise');const q=z.qs[z.i],end=z.i===z.qs.length-1,left=z.qs.filter((q,i)=>z.a[i]==null).length;return `<p class="mute">${esc(z.tname)}</p><h1 tabindex="-1">Question ${z.i+1} of ${z.qs.length}</h1><p id="qt">${esc(q.q)}</p><div role="radiogroup" aria-labelledby="qt">${q.o.map((o,i)=>`<button class="opt" role="radio" aria-checked="${z.a[z.i]===i}" data-do="opt" data-i="${i}">${L[i]}. ${esc(o)}</button>`).join('')}</div><div class="row"><button data-do="back" ${z.i?'':'disabled'}>Back</button>${end?`<button class="main" data-do="mark" ${left?'disabled':''}>Mark my answers</button>`:'<button class="main" data-do="next">Next</button>'}<button data-do="quit">Leave practice</button></div>${end&&left?`<p>${left} still to answer.</p>`:''}`},
+fix(){const z=S.last;if(!z)return '<h1 tabindex="-1">Corrections</h1><p>Finish a practice and your corrections appear here.</p><button class="main" data-view="practice">Go to practice</button>';const x=find(z.k);return `<h1 tabindex="-1">Corrections: ${z.m}/${z.qs.length}</h1><p>${esc(z.tname)}</p><div class="row"><button class="go" data-do="start" data-k="${esc(z.k)}">Try again</button>${x?vid(x.t):''}</div>${z.qs.map((q,i)=>{const ok=q.a===z.a[i];return `<h2>${i+1}. ${esc(q.q)}</h2><p class="${ok?'good':'bad'}">${ok?'Correct':'Not correct'}. You chose ${L[z.a[i]]}: ${esc(q.o[z.a[i]])}</p>${ok?'':`<p class="good">Correct answer is ${L[q.a]}: ${esc(q.o[q.a])}</p>`}${steps(q.s)}<button data-do="ask" data-i="${i}">Ask AI to explain</button>`}).join('')}`},
+scores(){return `<h1 tabindex="-1">My scores</h1>${results.map(x=>`<p>${esc(x.tname)}: ${x.m}/${x.n}, ${when(x)}${bar(x.m/x.n*100)}</p>`).join('')||'<p>No scores yet.</p>'}`}
+};
+
+// ---------- drawing ----------
+function draw(focus){const v=U?S.view:'login';$('wrap').classList.toggle('solo',!U);
+ $('who').innerHTML=U?`<span>${U.admin?'Admin panel':esc(U.name)}</span><button data-do="out">Sign out</button>`:'';
+ $('nav').innerHTML=U?MENU[U.admin?'admin':'student'].map(([k,n])=>`<button data-view="${k}" ${k===v?'aria-current="page"':''}>${n}</button>`).join(''):'';
+ $('app').innerHTML=V[v]();if(U)for(const i in S.draft)if($(i))$(i).value=S.draft[i];store();
+ if(focus){scrollTo(0,0);$('app').querySelector('h1').focus({preventScroll:true})}}
+let tm=0,undo=null;function say(t,u){undo=u||null;$('msg').innerHTML=`<span>${esc(t)}</span>${u?'<button data-do="undo">Undo</button>':''}`;$('msg').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('msg').hidden=true,9000)}
+const plain=e=>({'auth/invalid-credential':'The username or password is not correct.','auth/wrong-password':'The username or password is not correct.','auth/user-not-found':'The username or password is not correct.','auth/invalid-email':'The username or password is not correct.','auth/user-disabled':'This account has been turned off.','auth/too-many-requests':'Too many tries. Wait a few minutes, then try again.','auth/network-request-failed':'There is no internet connection. Try again.','auth/operation-not-allowed':'Email/Password sign-in is not turned on in Firebase.','permission-denied':U&&U.admin?'Firebase refused this. Check that the database rules have been published.':'You do not have access to this. Ask your teacher.','unavailable':'There is no internet connection. Try again.'}[e.code]||e.message||'Something went wrong. Try again.');
+async function work(fn){if(busy)return;busy=true;document.body.setAttribute('aria-busy','true');try{await fn()}catch(e){console.error(e);if(U)say(plain(e));else{loginMsg=plain(e);const u=$('loginuser')?.value||'';draw();if($('loginuser'))$('loginuser').value=u}}finally{busy=false;document.body.removeAttribute('aria-busy')}}
+// Fresh data each time a page opens
+async function need(v){const jobs=[getDoc(ref('site','index')).then(d=>IDX=d.exists()?d.data():{subjects:[]})];
+ if(U.admin){if(v==='dash'||v==='students'||v==='results')jobs.push(getDocs(collection(db,'students')).then(q=>students=q.docs.map(d=>({sid:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name))));
+  if(v==='dash'||v==='results')jobs.push(getDocs(query(collection(db,'results'),orderBy('at','desc'),limit(500))).then(q=>results=q.docs.map(d=>d.data())))}
+ else if(v==='home'||v==='scores')jobs.push(getDocs(query(collection(db,'results'),where('sid','==',U.sid))).then(q=>results=q.docs.map(d=>d.data()).sort((a,b)=>(b.at?.toMillis()||9e15)-(a.at?.toMillis()||9e15))));
+ await Promise.all(jobs);if(v==='bank'){if(!find(S.filter))S.filter=topics()[0]?.id||'';await loadTopic(S.filter)}if(v==='topics'&&S.edit?.k)await loadTopic(S.edit.k);if(v==='study'&&S.topic)await loadTopic(S.topic)}
+async function open(v,keep){if(!keep)Object.assign(S,{edit:null,draft:{},topic:''});if(v!=='students')made=null;S.view=v;T={};try{await need(v)}finally{draw(1)}}
+
+// ---------- sign in and out ----------
+onAuthStateChanged(auth,user=>{(async()=>{if(!user){U=null;S=blank();T={};students=[];results=[];made=null;IDX={subjects:[]};try{sessionStorage.removeItem('jamb')}catch(e){}return draw()}
+ try{if(user.uid===ADMIN_UID)U={uid:user.uid,admin:true,name:'Admin'};
+  else{const a=await getDoc(ref('users',user.uid));if(!a.exists()){loginMsg='This account no longer has access. Ask your teacher.';return signOut(auth)}
+   const sid=a.data().sid,b=await getDoc(ref('students',sid));U={uid:user.uid,sid,name:b.exists()?b.data().name:sid}}
+  loginMsg='';let old=null;try{old=JSON.parse(sessionStorage.getItem('jamb'))}catch(e){}if(old&&old.uid===user.uid)S={...blank(),...old.S};
+  const m=MENU[U.admin?'admin':'student'];await open(m.some(x=>x[0]===S.view)?S.view:m[0][0],true)
+ }catch(e){console.error(e);if(U)say(plain(e));else{$('app').innerHTML='<h1 tabindex="-1">The site could not open</h1><p></p><button data-do="reload">Try again</button>';$('app').querySelector('p').textContent=plain(e)}}})()});
+
+// ---------- buttons ----------
+document.addEventListener('input',e=>{const i=e.target.id;if(U&&i&&!['filter','aitext','csv'].includes(i)){S.draft[i]=e.target.value;store()}});
+document.addEventListener('change',e=>{if(e.target.id==='filter'){S.filter=e.target.value;work(async()=>{await loadTopic(S.filter);draw();$('filter').focus()})}
+ if(e.target.id==='csv'&&e.target.files[0]){const f=e.target.files[0];work(async()=>{const r=parseCSV(await f.text()),h=r[0]||{};const c='correct answer'in h?buildContent(r,[],[]):'note'in h?buildContent([],r,[]):'example'in h?buildContent([],[],r):null;
+  if(!c)throw Error('This is not one of the three tabs. The first row must have the headings from the sheet.');const n=await importSubjects(c.subs);if(!find(S.filter))S.filter=topics()[0]?.id||'';await loadTopic(S.filter);draw();
+  say(('correct answer'in h?`${n} new questions added.`:'Topics updated.')+(c.skipped.length?` ${c.skipped.length} rows were skipped, starting with row ${c.skipped[0].row}: ${c.skipped[0].why}.`:''))})}});
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const d=b.dataset,k=d.k,i=d.i;
+ if(d.view)return work(()=>open(d.view));
+ switch(d.do){
+ case'out':return work(()=>signOut(auth));
+ case'reload':return location.reload();
+ case'starter':return work(async()=>{const n=await importSubjects(SUBJECTS);draw(1);say(n+' questions loaded.')});
+ case'newtopic':S.edit={k:''};S.draft={};break;
+ case'edtopic':return work(async()=>{await loadTopic(k);S.edit={k};S.draft={};draw(1)});
+ case'cancel':S.edit=null;S.draft={};break;
+ case'newq':S.edit={i:''};S.draft={};break;
+ case'edq':S.edit={i};S.draft={};break;
+ case'delq':return work(async()=>{const id=S.filter;let q,p;await change(id,(x,t)=>{p=t.qs.findIndex(y=>y.id===i);q=t.qs[p];t.qs=t.qs.filter(y=>y.id!==i);return t});draw();if(q)say('Question deleted.',()=>change(id,(x,t)=>{t.qs.splice(p,0,q);return t}))});
+ case'deltopic':return work(async()=>{let sid,en,old;await change(k,(x,t)=>{old=t;const s=x.subjects.find(s=>s.topics.some(y=>y.id===k));sid=s.id;en=s.topics.find(y=>y.id===k);s.topics=s.topics.filter(y=>y.id!==k);return null});draw();say('Topic deleted.',()=>change(k,x=>{const s=x.subjects.find(s=>s.id===sid);if(!s)throw Error('The subject was deleted, so the topic cannot come back.');s.topics.push(en);return old||newTopic()}))});
+ case'delsub':return work(async()=>{await change('',x=>{x.subjects=x.subjects.filter(s=>s.id!==k||s.topics.length)});draw()});
+ case'delst':if(!d.sure){d.sure=1;b.textContent='Remove with all scores?';return}return work(async()=>{await removeStudent(k);draw();say('Student and scores removed.')});
+ case'newpass':if(!d.sure){d.sure=1;b.textContent='Replace old password?';return}return work(async()=>{await resetPass(k);draw(1)});
+ case'copymade':return copy($('made'));
+ case'hidemade':made=null;break;
+ case'undo':{const f=undo;undo=null;$('msg').hidden=true;return f&&work(async()=>{await f();draw()})}
+ case'open':return work(async()=>{await loadTopic(k);S.topic=k;draw(1)});
+ case'all':S.topic='';break;
+ case'start':return work(async()=>{const t=await loadTopic(k),x=find(k);if(!t||!x||!t.qs.length)throw Error('This topic has no questions now.');const q=clone(t.qs);S.quiz={k,tname:x.t.name,subject:x.s.name,i:0,a:[],qs:d.all||q.length<=10?q:shuffle(q).slice(0,10)};S.view='practice';draw(1)});
+ case'opt':S.quiz.a[S.quiz.i]=+i;draw();document.querySelector(`.opt[data-i="${i}"]`).focus();return;
+ case'next':S.quiz.i++;break;case'back':S.quiz.i--;break;case'quit':S.quiz=null;break;
+ case'mark':{const z=S.quiz;z.m=z.qs.filter((q,j)=>q.a===z.a[j]).length;const r={sid:U.sid,topic:z.k,tname:z.tname,subject:z.subject,m:z.m,n:z.qs.length};S.last=z;S.quiz=null;S.view='fix';draw(1);
+  addDoc(collection(db,'results'),{...r,at:serverTimestamp()}).then(()=>say('Score saved.')).catch(e=>{console.error(e);say('Your score was not saved. '+plain(e))});return}
+ case'ask':{const old=b.nextElementSibling,same=old&&old.className==='ask';document.querySelectorAll('.ask').forEach(x=>x.remove());if(same)return;
+  const z=S.last,q=i==null?null:z.qs[i],x=q?null:find(S.topic),text=q?`I am an SS3 student in Nigeria preparing for JAMB. Topic: ${z.tname}.\nQuestion: ${q.q}\n${q.o.map((o,j)=>L[j]+'. '+o).join('\n')}\nI chose ${L[z.a[i]]}. The correct answer is ${L[q.a]}.\nExplain it simply, step by step, then give me one similar question to try.`:`I am an SS3 student in Nigeria preparing for JAMB. Explain ${x.t.name} (${x.s.name}) simply, step by step, with two examples. Then ask me one question to check that I understand.`;
+  b.insertAdjacentHTML('afterend',`<div class="ask"><label for="aitext">Your question is ready. You can change it.<textarea id="aitext" rows="7">${esc(text)}</textarea></label><div class="row"><button class="main" data-do="copyai">1. Copy</button><a class="btn" href="https://gemini.google.com/app" target="_blank" rel="noopener">2. Open Gemini</a><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener">or ChatGPT</a></div><p class="mute">Paste it there and send. AI can make mistakes, so compare its answer with the explanation here.</p></div>`);return}
+ case'copyai':return copy($('aitext'));
+ default:return}draw(1)});
+function copy(el){(navigator.clipboard?navigator.clipboard.writeText(el.value??el.textContent):Promise.reject()).then(()=>say('Copied.')).catch(()=>{getSelection().selectAllChildren(el);el.select?.();say('Press and hold the selected text, then choose Copy.')})}
+
+// ---------- forms ----------
+document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,val=i=>$(i).value.trim();
+ if(f.id==='flogin')return work(async()=>{loginMsg='';const u=val('loginuser').toLowerCase(),p=$('loginpass').value;await setPersistence(auth,$('keep').checked?browserLocalPersistence:browserSessionPersistence);let m=u;
+  if(!u.includes('@')){if(!/^[a-z0-9.]+$/.test(u))throw{code:'auth/invalid-credential'};const d=await getDoc(ref('logins',u));if(!d.exists())throw{code:'auth/invalid-credential'};m=mail(u,d.data().v)}await signInWithEmailAndPassword(auth,m,p)});
+ work(async()=>{let t='Saved.';
+ if(f.dataset.video){const id=f.dataset.video,v=val('v-'+id);if(v&&!/^https:\/\//.test(v))throw Error('The link must start with https://');await change('',x=>{x.subjects.flatMap(s=>s.topics).find(y=>y.id===id).video=v});delete S.draft['v-'+id];draw();return say(v?'Video saved.':'Video removed.')}
+ if(f.id==='fq'){const q={q:val('qtext'),o:[...L].map(c=>val('q'+c)),a:+val('qans'),s:lines(val('qsteps'))},id=S.edit.i;if(!q.q||q.o.some(x=>!x))throw Error('Fill in the question and all four options.');
+  await change(S.filter,(x,d)=>{d=d||newTopic();const o=id&&d.qs.find(y=>y.id===id);if(o)Object.assign(o,q);else d.qs.push({id:uid8(),...q});return d});t='Question saved.'}
+ if(f.id==='ftopic'){const n=val('tname');if(!n)throw Error('Type a topic name.');const k=S.edit.k,sub=k?'':val('tsub'),id=k||(slug(n)||'topic').slice(0,50)+'-'+uid8(),c={notes:lines(val('tnotes')),example:val('tex'),examples:lines(val('texs')).map(l=>l.split('|').map(p=>p.trim()).filter(Boolean)).filter(a=>a.length).map(a=>({q:a[0],s:a.slice(1)}))};
+  await change(id,(x,d)=>{if(k)x.subjects.flatMap(s=>s.topics).find(y=>y.id===k).name=n;else x.subjects.find(s=>s.id===sub).topics.push({id,name:n,n:0,video:''});return{...(d||newTopic()),...c}})}
+ if(f.id==='fsub'){const n=val('sname');if(!n)throw Error('Type a subject name.');if(IDX.subjects.some(s=>slug(s.name)===slug(n)))throw Error('That subject is already there.');await change('',x=>{subjectIn(x,n)})}
+ if(f.id==='fst'){const n=lines(val('stnames'));if(!n.length)throw Error('Type at least one name.');if(n.length>60)throw Error('Add at most 60 students at a time.');try{await addStudents(n,val('stcls'))}catch(e){draw(1);throw Error(`${made?made.length:0} of ${n.length} logins were created. ${plain(e)}`)}t=n.length+(n.length>1?' logins created.':' login created.')}
+ S.edit=null;S.draft={};draw(1);say(t)})});

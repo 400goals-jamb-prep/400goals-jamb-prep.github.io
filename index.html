@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>JAMB topic practice</title>
+<meta name="description" content="JAMB topic practice for SS3 students: notes, worked examples, questions and explanations.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d1526);--ink:light-dark(#14213d,#eef3fc);--soft:light-dark(#e6eefb,#1a2a47);--line:light-dark(#a9c0e6,#40598a);--main:light-dark(#143d8c,#9dbdff);--on:light-dark(#fff,#0d1526);--mute:light-dark(#4d5a73,#b3c0d9);--ok:light-dark(#14753a,#6fd898);--no:light-dark(#c01f1f,#ff9a94);--go:#f58a1f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,Arial,sans-serif;overflow-x:clip}
+header{background:var(--main);color:var(--on);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}header>b{font-size:18px}
+.sw{display:flex;gap:6px}.sw button{border-color:var(--on);color:var(--on);padding:8px 16px}.sw [aria-pressed=true]{background:var(--on);color:var(--main)}
+.wrap{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:calc(100vh - 66px)}
+nav{background:var(--soft);padding:14px 0}nav button{display:block;width:100%;text-align:left;border:0;border-radius:0;color:var(--ink);font-weight:500;padding:12px 20px}nav [aria-current]{background:var(--ink);color:var(--bg);font-weight:700}
+main{padding:26px clamp(16px,4vw,44px) 60px;max-width:1000px;width:100%}
+h1{font-size:32px;line-height:1.1;margin:0 0 10px}h1:focus{outline:0}h2{font-size:20px;margin:26px 0 8px}p{margin:0 0 12px;max-width:66ch}.mute{color:var(--mute)}
+button,.btn{font:700 16px Archivo,Arial,sans-serif;min-height:44px;padding:9px 18px;border-radius:22px;border:2px solid var(--main);background:transparent;color:var(--main);cursor:pointer;text-decoration:none;display:inline-block}
+button.main{background:var(--main);color:var(--on)}button.go{background:var(--go);border-color:var(--go);color:#14213d}[data-do^=del]{color:var(--no);border-color:var(--no)}button:disabled{opacity:.45}:focus-visible{outline:3px solid var(--go);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0;align-items:center}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:18px;margin:20px 0}.nums b{display:block;font-size:48px;line-height:1;color:var(--main)}
+.it{border-top:1px solid var(--line);padding:14px 0;display:flex;flex-wrap:wrap;gap:10px 18px;justify-content:space-between;align-items:center}.it>div:first-child{flex:1 1 260px}
+form{background:var(--soft);padding:18px;margin:14px 0;display:grid;gap:12px}label{display:grid;gap:4px;font-weight:700}
+input,select,textarea{font:16px Archivo,Arial,sans-serif;width:100%;min-height:44px;padding:9px;border:1px solid var(--mute);background:var(--bg);color:var(--ink)}textarea{min-height:90px}
+.ask{background:var(--soft);padding:16px;margin:12px 0;width:100%}.ex{border-top:1px solid var(--line);padding:12px 0}.ex ol{margin:6px 0}main li{max-width:66ch;margin-bottom:5px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px}
+.bar{height:16px;background:var(--soft);margin-top:4px}.bar i{display:block;height:100%;background:var(--main)}
+.opt{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);font-weight:500}.opt[aria-checked=true]{background:var(--ink);color:var(--bg)}
+.good{color:var(--ok);font-weight:700}.bad{color:var(--no);font-weight:700}
+#msg{position:fixed;left:16px;right:16px;bottom:16px;margin:auto;max-width:460px;background:var(--ink);color:var(--bg);padding:12px 18px;display:flex;justify-content:space-between;align-items:center;gap:12px}#msg[hidden]{display:none}#msg button{color:var(--bg);border-color:var(--bg)}
+@media(max-width:700px){.wrap{display:block}nav{display:flex;overflow-x:auto;padding:0}nav button{width:auto;flex:none;padding:12px 16px}}
+footer{padding:16px;text-align:center;color:var(--mute);font-size:14px}
+.login{max-width:420px;margin:6vh auto}.wrap.solo{display:block}.wrap.solo nav{display:none}.wrap.solo main{margin:auto}
+#who{display:flex;gap:12px;align-items:center;flex-wrap:wrap}#who button{border-color:var(--on);color:var(--on)}
+.check{display:flex;gap:10px;align-items:center;font-weight:500}.check input{width:22px;min-height:22px}
+details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:700;min-height:32px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12px;margin:0;font:16px/1.7 Consolas,monospace}
+body[aria-busy=true] button{opacity:.55;cursor:progress}
+</style></head><body>
+<header><b>JAMB practice</b><div id="who"></div></header>
+<div class="wrap solo" id="wrap"><nav id="nav" aria-label="Menu"></nav><main id="app"><p>Opening the site...</p></main></div>
+<footer>Study practice for SS3 students. This is not an official JAMB website.</footer>
+<div id="msg" role="status" hidden></div>
+<script src="config.js"></script><script src="questions.js"></script><script src="bases.js"></script><script src="sheet.js"></script>
+<script type="module" src="app.js"></script>
+</body></html>
