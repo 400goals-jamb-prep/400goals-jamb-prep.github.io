@@ -14,7 +14,7 @@ const lines=s=>(s||'').split('\n').map(x=>x.trim()).filter(Boolean);
 const ref=(...p)=>doc(db,...p);
 
 // ---------- state ----------
-let U=null,IDX={subjects:[]},T={},students=[],results=[],made=null,busy=false,loginMsg='';
+let U=null,IDX={subjects:[]},T={},students=[],results=[],made=null,links=[],plan=null,busy=false,loginMsg='';
 const blank=()=>({view:'',topic:'',filter:'',edit:null,quiz:null,last:null,draft:{}});
 let S=blank();
 const store=()=>{if(U)try{sessionStorage.setItem('jamb',JSON.stringify({uid:U.uid,S}))}catch(e){}};
@@ -38,7 +38,34 @@ async function importSubjects(subs){let added=0;for(const s of subs)for(const t 
   await change(id,(idx,d)=>{n=0;d=d||newTopic();const sub=subjectIn(idx,s.name);let e=sub.topics.find(x=>x.id===id);if(!e)sub.topics.push(e={id,name:t.name,n:0,video:''});
     if(t.video)e.video=t.video;if(t.notes.length)d.notes=t.notes;if(t.example)d.example=t.example;
     if((t.examples||[]).length)d.examples=t.examples.map(x=>({q:x[0],s:x.slice(1)}));
-    for(const q of t.qs)if(!d.qs.some(x=>x.q===q[0])){d.qs.push({id:uid8(),q:q[0],o:q[1],a:q[2],s:q[3]});n++}return d});added+=n}return added}
+    for(const q of t.qs)if(!d.qs.some(x=>x.q===q[0])){d.qs.push({id:uid8(),q:q[0],o:q[1],a:q[2],s:q[3],src:1});n++}return d});added+=n}return added}
+
+// ---------- Google Sheet ----------
+const STARTER=new Set(SUBJECTS.flatMap(x=>x.topics.flatMap(t=>t.qs.map(q=>q[0]))));
+const fromSheet=q=>!!q.src||STARTER.has(q.q);
+const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+// Compares one topic on the site with the same topic in the sheet. Questions typed only in the admin panel are never touched.
+function merge(old,t,held,canRemove){const d=clone(old||newTopic()),left=[...d.qs],out={add:[],fix:[],gone:[],notes:false},seen=new Set(),pairs=[];
+  const fresh=t.qs.filter(q=>!seen.has(q[0])&&seen.add(q[0])).map(q=>({q:q[0],o:q[1],a:q[2],s:q[3]}));
+  const take=f=>{const i=left.findIndex(f);return i<0?null:left.splice(i,1)[0]};
+  for(const n of fresh)pairs.push([n,take(x=>x.q===n.q)]);
+  for(const p of pairs)if(!p[1])p[1]=take(x=>fromSheet(x)&&!held.some(h=>h.q===x.q)&&same(x.o,p[0].o));
+  const qs=pairs.map(([n,x])=>{if(!x){out.add.push(n.q);return{id:uid8(),...n,src:1}}if(!same([x.q,x.o,x.a,x.s],[n.q,n.o,n.a,n.s]))out.fix.push(n.q);return{id:x.id,...n,src:1}});
+  for(const x of left){const h=held.find(h=>h.q===x.q);if(canRemove&&(h?h.hide:fromSheet(x)))out.gone.push(x.q);else qs.push(x)}
+  const pos=new Map(d.qs.map((x,i)=>[x.id,i]));d.qs=qs.map((x,i)=>[pos.has(x.id)?pos.get(x.id):1e6+i,x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);const ex=(t.examples||[]).map(x=>({q:x[0],s:x.slice(1)}));
+  if(t.notes.length&&!same(t.notes,d.notes)){d.notes=t.notes;out.notes=true}if(ex.length&&!same(ex.map(e=>[e.q,e.s]),d.examples.map(e=>[e.q,e.s]))){d.examples=ex;out.notes=true}if(t.example&&t.example!==d.example){d.example=t.example;out.notes=true}
+  return{d,out}}
+const kind=r=>{const h=r[0]||{};return'correct answer'in h?0:'note'in h?1:'example'in h?2:-1};
+async function makePlan(tables,canRemove){const by=[[],[],[]];for(const t of tables){const k=kind(t);if(k<0)throw Error('One of the tabs does not have the right headings in its first row, or it is empty.');by[k]=t}
+  const c=buildContent(...by),items=[];for(const h of c.skipped)if(h.subject&&h.topic){let x=c.subs.find(x=>x.id===slug(h.subject));if(!x)c.subs.push(x={id:slug(h.subject),name:h.subject,topics:[]});if(!x.topics.some(t=>t.id===slug(h.topic)))x.topics.push({id:slug(h.topic),name:h.topic,video:'',notes:[],example:'',examples:[],qs:[]})}
+  for(const x of c.subs)for(const t of x.topics){const old=topics().find(y=>slug(y.s.name)===x.id&&slug(y.t.name)===t.id),held=c.skipped.filter(h=>slug(h.subject||'')===x.id&&slug(h.topic||'')===t.id).map(h=>({q:h.q,hide:h.hide}));
+    if(!old&&!t.qs.length&&!t.notes.length&&!t.examples.length&&!t.example)continue;const remove=canRemove&&by[0].length>0;
+    const {out}=merge(old?await loadTopic(old.id):null,t,held,remove),video=t.video&&(!old||old.t.video!==t.video);
+    if(!old||out.add.length||out.fix.length||out.gone.length||out.notes||video)items.push({s:x.name,t,id:old?old.id:slug(x.name+' '+t.name).slice(0,60)+'-'+uid8(),isNew:!old,held,remove,out,video})}
+  return{items,skipped:c.skipped}}
+async function applyPlan(){const n=plan.items.length;for(const i of plan.items)await change(i.id,(idx,d)=>{const sub=subjectIn(idx,i.s);let e=idx.subjects.flatMap(x=>x.topics).find(x=>x.id===i.id);if(!e)sub.topics.push(e={id:i.id,name:i.t.name,n:0,video:''});if(i.t.video)e.video=i.t.video;return merge(d,i.t,i.held,i.remove).d});plan=null;return n}
+const goodLink=l=>/^https:\/\/docs\.google\.com\/spreadsheets\/d\/e\/[\w-]+\/pub\?\S*output=csv/.test(l);
+async function readLinks(){return Promise.all(links.map(async l=>{let x;try{const r=await fetch(l,{cache:'no-store',signal:AbortSignal.timeout(30000)});if(!r.ok)throw 0;x=await r.text()}catch(e){throw Error('Google did not open one of the links. Check your internet and that the sheet is still published.')}if(/^\s*</.test(x))throw Error('One of the links did not give a CSV file. Publish that tab again and choose Comma-separated values.');return parseCSV(x)}))}
 
 // ---------- student logins ----------
 const mail=(sid,v)=>`${sid}.${v}@students.${FIREBASE.projectId}.firebaseapp.com`;
@@ -67,7 +94,7 @@ const notes=a=>{let h='',u=[];const end=()=>{if(u.length)h+='<ul>'+u.join('')+'<
 const steps=a=>a.length?`<ol>${a.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>`:'';
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
 const list=(h,act,word)=>`<h1 tabindex="-1">${h}</h1>${topics().length?'':'<p>Your teacher has not added any topics yet.</p>'}${IDX.subjects.filter(s=>s.topics.length).map(s=>`<h2>${esc(s.name)}</h2>${s.topics.map(t=>`<div class="it"><div>${esc(t.name)}<br><span class="mute">${t.n} questions</span></div><button data-do="${act}" data-k="${esc(t.id)}" ${act==='start'&&!t.n?'disabled':''}>${word}</button></div>`).join('')}`).join('')}`;
-const MENU={admin:[['dash','Dashboard'],['topics','Subjects and topics'],['bank','Question bank'],['videos','Videos'],['students','Students'],['results','Results']],
+const MENU={admin:[['dash','Dashboard'],['topics','Subjects and topics'],['bank','Question bank'],['sheet','Google Sheet'],['videos','Videos'],['students','Students'],['results','Results']],
  student:[['home','Home'],['study','Study'],['practice','Practice'],['fix','Corrections'],['scores','My scores']]};
 
 const V={
@@ -81,7 +108,12 @@ bank(){const e=S.edit,d=T[S.filter],x=find(S.filter);if(!x)return '<h1 tabindex=
 if(e&&d){const q=e.i?d.qs.find(q=>q.id===e.i):{q:'',o:['','','',''],a:0,s:[]};if(q)return `<h1 tabindex="-1">${e.i?'Edit question':'Add a question'}</h1><p>${esc(x.s.name)}: ${esc(x.t.name)}</p><form id="fq">${area('qtext','Question',q.q,'required')}<div class="two">${q.o.map((o,i)=>fld('q'+L[i],'Option '+L[i],o,'required')).join('')}</div><label for="qans">Correct answer<select id="qans">${[0,1,2,3].map(i=>`<option value="${i}" ${q.a===i?'selected':''}>${L[i]}</option>`).join('')}</select></label>${area('qsteps','Explanation, one step on each line',q.s.join('\n'))}${saveRow}</form>`}
 return `<h1 tabindex="-1">Question bank</h1><label for="filter">Topic${choose('filter',S.filter)}</label><div class="row"><button class="main" data-do="newq">Add a question to this topic</button></div>
 ${d?d.qs.map(q=>`<div class="it"><div>${esc(q.q)}<br><span class="good">${L[q.a]}: ${esc(q.o[q.a])}</span></div><div><button data-do="edq" data-i="${esc(q.id)}">Edit</button> <button data-do="delq" data-i="${esc(q.id)}">Delete</button></div></div>`).join('')||'<p class="mute">No questions yet.</p>':''}
-<h2>Add many at once from Google Sheets</h2><p>In the sheet, open the Questions, Notes or Worked examples tab, choose File, Download, Comma-separated values, then choose that file here. Questions already in the bank are skipped.</p><label for="csv">CSV file<input type="file" id="csv" accept=".csv,text/csv"></label>`},
+<h2>Using your Google Sheet</h2><div class="row"><button data-view="sheet">Update from Google Sheet</button></div>`},
+sheet(){const li=a=>`<ul>${a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`;
+if(plan){const p=plan,all=k=>p.items.flatMap(i=>i.out[k].map(q=>i.t.name+': '+q)),add=all('add'),fix=all('fix'),gone=all('gone'),nt=p.items.filter(i=>i.out.notes||i.video).map(i=>i.s+': '+i.t.name),bad=p.skipped,sec=(n,a,open)=>a.length?`<details ${open?'open':''}><summary>${n}: ${a.length}</summary>${li(a)}</details>`:'';
+return `<h1 tabindex="-1">Check the changes</h1><p>${p.items.length?'Nothing has been saved yet. Read the list, then save.':'The site already matches the sheet. There is nothing to change.'}</p>${sec('New questions',add)}${sec('Corrected questions',fix,1)}${sec('Questions to remove from the site',gone,1)}${sec('Topics with changed notes, examples or video',nt)}${sec('Rows in the sheet that need attention',bad.map(b=>`Row ${b.row}: ${b.why}`),1)}<div class="row">${p.items.length?'<button class="main" data-do="apply">Save these changes</button>':''}<button data-do="noplan">${p.items.length?'Cancel':'Back'}</button></div>`}
+return `<h1 tabindex="-1">Google Sheet</h1>${links.length&&!S.edit?`<p>Brings in new questions and corrections. You see every change before it is saved.</p><div class="row"><button class="go" data-do="sync">Update from Google Sheet</button><button data-do="edlinks">Change the links</button></div><p class="mute">Google can take about 5 minutes to share your latest edits. If a change is missing, wait and try again.</p><p>If you use the sheet, make corrections in the sheet. A correction made only in the Question bank is replaced by what the sheet says. Questions you added only in the Question bank stay as they are.</p>`:`<h2>Connect the sheet once</h2><ol><li>In the sheet, choose File, Share, Publish to web.</li><li>Choose the Questions tab, then Comma-separated values (.csv). Click Publish and copy the link.</li><li>Do the same for the Notes tab and the Worked examples tab.</li><li>Paste the links below, one on each line.</li></ol><p>Anyone who has these links can read those tabs. Do not keep student names or scores in the sheet.</p><form id="flinks">${area('links','Links',links.join('\n'),'rows="5" required')}<div class="row"><button class="main" type="submit">Save links</button>${links.length?'<button type="button" data-do="cancel">Cancel</button>':''}</div></form>`}
+<h2>Or choose a downloaded file</h2><p>Download one tab as Comma-separated values and choose it here. This adds and corrects questions but never removes any.</p><label for="csv">CSV file<input type="file" id="csv" accept=".csv,text/csv"></label>`},
 videos(){return `<h1 tabindex="-1">Videos</h1><p>Paste a YouTube link beside a topic. Students then see a "Watch the video" button there. Leave it empty to remove the video.</p>${topics().map(x=>`<form data-video="${esc(x.id)}">${fld('v-'+esc(x.id),esc(x.s.name)+': '+esc(x.t.name),x.t.video,'placeholder="https://" inputmode="url"')}<div><button type="submit">Save video</button></div></form>`).join('')||'<p>Add a topic first.</p>'}`},
 students(){return `<h1 tabindex="-1">Students</h1>${made?`<div class="ask"><h2>New login details</h2><p><b>Copy these now.</b> The passwords are not shown again.</p><pre id="made">${made.map(m=>esc(`${m.name}  |  username: ${m.sid}  |  password: ${m.pass}`)).join('\n')}</pre><div class="row"><button class="main" data-do="copymade">Copy</button><button data-do="hidemade">I have saved them</button></div></div>`:''}
 <form id="fst">${area('stnames','Student names, one on each line','','required placeholder="Amina Bello"')}${fld('stcls','Class','SS3 A','required')}<div><button class="main" type="submit">Create logins</button></div></form>
@@ -111,8 +143,8 @@ async function need(v){const jobs=[getDoc(ref('site','index')).then(d=>IDX=d.exi
  if(U.admin){if(v==='dash'||v==='students'||v==='results')jobs.push(getDocs(collection(db,'students')).then(q=>students=q.docs.map(d=>({sid:d.id,...d.data()})).sort((a,b)=>a.name.localeCompare(b.name))));
   if(v==='dash'||v==='results')jobs.push(getDocs(query(collection(db,'results'),orderBy('at','desc'),limit(500))).then(q=>results=q.docs.map(d=>d.data())))}
  else if(v==='home'||v==='scores')jobs.push(getDocs(query(collection(db,'results'),where('sid','==',U.sid))).then(q=>results=q.docs.map(d=>d.data()).sort((a,b)=>(b.at?.toMillis()||9e15)-(a.at?.toMillis()||9e15))));
- await Promise.all(jobs);if(v==='bank'){if(!find(S.filter))S.filter=topics()[0]?.id||'';await loadTopic(S.filter)}if(v==='topics'&&S.edit?.k)await loadTopic(S.edit.k);if(v==='study'&&S.topic)await loadTopic(S.topic)}
-async function open(v,keep){if(!keep)Object.assign(S,{edit:null,draft:{},topic:''});if(v!=='students')made=null;S.view=v;T={};try{await need(v)}finally{draw(1)}}
+ await Promise.all(jobs);if(v==='sheet'){const d=await getDoc(ref('site','sheet'));links=d.exists()?d.data().links:[]}if(v==='bank'){if(!find(S.filter))S.filter=topics()[0]?.id||'';await loadTopic(S.filter)}if(v==='topics'&&S.edit?.k)await loadTopic(S.edit.k);if(v==='study'&&S.topic)await loadTopic(S.topic)}
+async function open(v,keep){if(!keep)Object.assign(S,{edit:null,draft:{},topic:''});if(v!=='students')made=null;plan=null;S.view=v;T={};try{await need(v)}finally{draw(1)}}
 
 // ---------- sign in and out ----------
 onAuthStateChanged(auth,user=>{(async()=>{if(!user){U=null;S=blank();T={};students=[];results=[];made=null;IDX={subjects:[]};try{sessionStorage.removeItem('jamb')}catch(e){}return draw()}
@@ -126,9 +158,7 @@ onAuthStateChanged(auth,user=>{(async()=>{if(!user){U=null;S=blank();T={};studen
 // ---------- buttons ----------
 document.addEventListener('input',e=>{const i=e.target.id;if(U&&i&&!['filter','aitext','csv'].includes(i)){S.draft[i]=e.target.value;store()}});
 document.addEventListener('change',e=>{if(e.target.id==='filter'){S.filter=e.target.value;work(async()=>{await loadTopic(S.filter);draw();$('filter').focus()})}
- if(e.target.id==='csv'&&e.target.files[0]){const f=e.target.files[0];work(async()=>{const r=parseCSV(await f.text()),h=r[0]||{};const c='correct answer'in h?buildContent(r,[],[]):'note'in h?buildContent([],r,[]):'example'in h?buildContent([],[],r):null;
-  if(!c)throw Error('This is not one of the three tabs. The first row must have the headings from the sheet.');const n=await importSubjects(c.subs);if(!find(S.filter))S.filter=topics()[0]?.id||'';await loadTopic(S.filter);draw();
-  say(('correct answer'in h?`${n} new questions added.`:'Topics updated.')+(c.skipped.length?` ${c.skipped.length} rows were skipped, starting with row ${c.skipped[0].row}: ${c.skipped[0].why}.`:''))})}});
+ if(e.target.id==='csv'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';work(async()=>{plan=await makePlan([parseCSV(await f.text())],false);draw(1)})}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const d=b.dataset,k=d.k,i=d.i;
  if(d.view)return work(()=>open(d.view));
  switch(d.do){
@@ -138,6 +168,10 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||
  case'newtopic':S.edit={k:''};S.draft={};break;
  case'edtopic':return work(async()=>{await loadTopic(k);S.edit={k};S.draft={};draw(1)});
  case'cancel':S.edit=null;S.draft={};break;
+ case'edlinks':S.edit={links:1};S.draft={};break;
+ case'noplan':plan=null;break;
+ case'sync':return work(async()=>{say('Reading the sheet...');T={};const t=await readLinks();plan=await makePlan(t,true);$('msg').hidden=true;draw(1)});
+ case'apply':return work(async()=>{say('Saving...');try{const n=await applyPlan();draw(1);say(`Saved. ${n} topic${n>1?'s':''} updated. Students see the changes when they next open a topic.`)}catch(e){plan=null;T={};draw(1);throw e}});
  case'newq':S.edit={i:''};S.draft={};break;
  case'edq':S.edit={i};S.draft={};break;
  case'delq':return work(async()=>{const id=S.filter;let q,p;await change(id,(x,t)=>{p=t.qs.findIndex(y=>y.id===i);q=t.qs[p];t.qs=t.qs.filter(y=>y.id!==i);return t});draw();if(q)say('Question deleted.',()=>change(id,(x,t)=>{t.qs.splice(p,0,q);return t}))});
@@ -169,7 +203,8 @@ document.addEventListener('submit',e=>{e.preventDefault();const f=e.target,val=i
  work(async()=>{let t='Saved.';
  if(f.dataset.video){const id=f.dataset.video,v=val('v-'+id);if(v&&!/^https:\/\//.test(v))throw Error('The link must start with https://');await change('',x=>{x.subjects.flatMap(s=>s.topics).find(y=>y.id===id).video=v});delete S.draft['v-'+id];draw();return say(v?'Video saved.':'Video removed.')}
  if(f.id==='fq'){const q={q:val('qtext'),o:[...L].map(c=>val('q'+c)),a:+val('qans'),s:lines(val('qsteps'))},id=S.edit.i;if(!q.q||q.o.some(x=>!x))throw Error('Fill in the question and all four options.');
-  await change(S.filter,(x,d)=>{d=d||newTopic();const o=id&&d.qs.find(y=>y.id===id);if(o)Object.assign(o,q);else d.qs.push({id:uid8(),...q});return d});t='Question saved.'}
+  await change(S.filter,(x,d)=>{d=d||newTopic();const o=id&&d.qs.find(y=>y.id===id);if(o){if(fromSheet(o))o.src=1;Object.assign(o,q)}else d.qs.push({id:uid8(),...q});return d});t='Question saved.'}
+ if(f.id==='flinks'){const a=[...new Set(lines(val('links')))];if(a.some(l=>/\/edit/.test(l)))throw Error('That is the normal sheet link. Use the link from File, Share, Publish to web.');if(!a.length||!a.every(goodLink))throw Error('Each link must come from Publish to web, with Comma-separated values chosen. It ends with output=csv.');if(a.length>3)throw Error('Paste at most three links, one for each tab.');const b=writeBatch(db);b.set(ref('site','sheet'),{links:a});await b.commit();links=a;t='Links saved. You can now update from the sheet.'}
  if(f.id==='ftopic'){const n=val('tname');if(!n)throw Error('Type a topic name.');const k=S.edit.k,sub=k?'':val('tsub'),id=k||(slug(n)||'topic').slice(0,50)+'-'+uid8(),c={notes:lines(val('tnotes')),example:val('tex'),examples:lines(val('texs')).map(l=>l.split('|').map(p=>p.trim()).filter(Boolean)).filter(a=>a.length).map(a=>({q:a[0],s:a.slice(1)}))};
   await change(id,(x,d)=>{if(k)x.subjects.flatMap(s=>s.topics).find(y=>y.id===k).name=n;else x.subjects.find(s=>s.id===sub).topics.push({id,name:n,n:0,video:''});return{...(d||newTopic()),...c}})}
  if(f.id==='fsub'){const n=val('sname');if(!n)throw Error('Type a subject name.');if(IDX.subjects.some(s=>slug(s.name)===slug(n)))throw Error('That subject is already there.');await change('',x=>{subjectIn(x,n)})}
