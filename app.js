@@ -102,7 +102,7 @@ const look=n=>LOOK.find(l=>l[0].test(n))||[0,'📘','#6741d9','#3b35d9'],icon=n=
 const ring=(p,word)=>`<div class="ring" style="--p:${Math.round(p)}"><div><b>${Math.round(p)}%</b><span>${word}</span></div></div>`;
 const lesson=a=>{const g=[];a.forEach(n=>{if(n.startsWith('# '))g.push({h:n.slice(2),u:[]});else{if(!g.length)g.push({h:'Key points',u:[]});g[g.length-1].u.push(n)}});return g.map(x=>`<section class="note"><h2>${esc(x.h)}</h2><ul>${x.u.map(l=>`<li>${esc(l)}</li>`).join('')}</ul></section>`).join('')};
 const V={
-login(){return `<div class="login"><h1 tabindex="-1">Sign in</h1><form id="flogin">${fld('loginuser','Username or email','','autocomplete="username" autocapitalize="none" spellcheck="false" required')}${fld('loginpass','Password','','type="password" autocomplete="current-password" required')}<label class="check"><input type="checkbox" id="keep">Keep me signed in on this device</label><button class="main" type="submit">Sign in</button></form><p class="bad" role="alert">${esc(loginMsg)}</p><p class="mute">Students: ask your teacher for your username, or for a new password if you forgot yours.</p></div>`},
+login(){return `<div class="login"><h1 tabindex="-1">Sign in</h1><form id="flogin">${fld('loginuser','Username or email','','autocomplete="username" autocapitalize="none" spellcheck="false" required')}${fld('loginpass','Password','','type="password" autocomplete="current-password" required')}<label class="check"><input type="checkbox" id="showpass">Show password</label><label class="check"><input type="checkbox" id="keep">Keep me signed in on this device</label><button class="main" type="submit">Sign in</button></form><p class="bad" role="alert">${esc(loginMsg)}</p><p class="mute">Students: ask your teacher for your username, or for a new password if you forgot yours.</p></div>`},
 dash(){const p=pct(results);return `<h1 tabindex="-1">Dashboard</h1>${topics().length?'':'<p>There are no topics yet. You can start with the 8 topics and 55 questions from the sample.</p><div class="row"><button class="go" data-do="starter">Load the starter content</button></div>'}
 <div class="nums"><div><b>${students.length}</b>students</div><div><b>${topics().length}</b>topics</div><div><b>${topics().reduce((a,x)=>a+x.t.n,0)}</b>questions</div><div><b>${p==null?'–':p+'%'}</b>average score</div></div>
 ${topics().length?`<h2>Average score by subject</h2>${IDX.subjects.map(s=>{const p=pct(results.filter(r=>r.subject===s.name));return `<p>${esc(s.name)}: ${p==null?'no scores yet':p+'%'}${bar(p)}</p>`}).join('')}`:''}${results.length>=500?'<p class="mute">Averages use the latest 500 practices.</p>':''}`},
@@ -168,7 +168,8 @@ onAuthStateChanged(auth,user=>{(async()=>{if(!user){U=null;S=blank();T={};studen
 
 // ---------- buttons ----------
 document.addEventListener('input',e=>{const i=e.target.id;if(U&&i&&!['filter','aitext','csv'].includes(i)){S.draft[i]=e.target.value;store()}});
-document.addEventListener('change',e=>{if(e.target.id==='filter'){S.filter=e.target.value;work(async()=>{await loadTopic(S.filter);draw();$('filter').focus()})}
+document.addEventListener('change',e=>{if(e.target.id==='showpass')$('loginpass').type=e.target.checked?'text':'password';
+ if(e.target.id==='filter'){S.filter=e.target.value;work(async()=>{await loadTopic(S.filter);draw();$('filter').focus()})}
  if(e.target.id==='csv'&&e.target.files[0]){const f=e.target.files[0];e.target.value='';work(async()=>{plan=await makePlan([parseCSV(await f.text())],false);draw(1)})}});
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||busy)return;const d=b.dataset,k=d.k,i=d.i;
  if(d.view)return work(()=>open(d.view));
