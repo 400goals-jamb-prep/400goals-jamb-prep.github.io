@@ -1,8 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>JAMB topic practice</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20200%20200%22%20width%3D%221024%22%20height%3D%221024%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g400%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%22%20stop-color%3D%22%2323106e%22/%3E%3Cstop%20offset%3D%221%22%20stop-color%3D%22%236d28d9%22/%3E%3C/linearGradient%3E%3C/defs%3E%0A%3Crect%20width%3D%22200%22%20height%3D%22200%22%20rx%3D%2246%22%20fill%3D%22url%28%23g400%29%22/%3E%0A%3Cg%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%2214%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%3E%0A%3Cpath%20d%3D%22M50%2065%20L25%20116%20H66%20M54%2094%20V137%22/%3E%0A%3Crect%20x%3D%2288%22%20y%3D%2265%22%20width%3D%2232%22%20height%3D%2272%22%20rx%3D%2216%22/%3E%0A%3Crect%20x%3D%22142%22%20y%3D%2265%22%20width%3D%2232%22%20height%3D%2272%22%20rx%3D%2216%22%20stroke%3D%22%23ffa62b%22/%3E%3C/g%3E%0A%3Ccircle%20cx%3D%22158%22%20cy%3D%22101%22%20r%3D%227%22%20fill%3D%22%23ffa62b%22/%3E%3C/svg%3E">
+<title>400 Goals | JAMB practice</title>
 <meta name="description" content="JAMB topic practice for SS3 students: notes, worked examples, questions and explanations.">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;500;700;800&family=Sora:wght@600;800&display=swap">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#0d1526);--ink:light-dark(#14213d,#eef3fc);--soft:light-dark(#e6eefb,#1a2a47);--line:light-dark(#a9c0e6,#40598a);--main:light-dark(#143d8c,#9dbdff);--on:light-dark(#fff,#0d1526);--mute:light-dark(#4d5a73,#b3c0d9);--ok:light-dark(#14753a,#6fd898);--no:light-dark(#c01f1f,#ff9a94);--go:#f58a1f}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -38,7 +39,7 @@ body[aria-busy=true] button{opacity:.55;cursor:progress}
 
 /* Colourful theme */
 :root{--bg:light-dark(#f6f5ff,#0f1024);--ink:light-dark(#1d1b45,#f1f0ff);--soft:light-dark(#ebe8ff,#1d1f42);--line:light-dark(#d5d0f5,#3b3e73);--main:light-dark(#4b2fd6,#b3a6ff);--on:light-dark(#fff,#14123a);--mute:light-dark(#55537a,#bbb9dd);--card:light-dark(#fff,#181a38);--go:#ffa62b}
-header{background:linear-gradient(100deg,#3a1fc1,#8b2fd0 55%,#d6336c);color:#fff;padding:14px 20px;box-shadow:0 3px 14px #2a14804d}header>b{font-size:22px}header>b::before{content:"🎓 "}
+header{background:linear-gradient(100deg,#3a1fc1,#8b2fd0 55%,#d6336c);color:#fff;padding:14px 20px;box-shadow:0 3px 14px #2a14804d}header>b{font-size:22px}.brand{display:flex;align-items:center;gap:10px}.brand svg{width:46px;height:46px;border-radius:12px;box-shadow:0 0 0 2px #ffffff80}
 .sw button,#who button{border-color:#fff;color:#fff;background:#ffffff1f}.sw [aria-pressed=true]{background:#fff;color:#3a1fc1}
 nav button{margin:2px 8px;width:calc(100% - 16px);border-radius:12px;box-shadow:none}nav [aria-current]{background:linear-gradient(100deg,#4b2fd6,#8b2fd0);color:#fff}
 h1{color:var(--main);font-weight:800}h2{border-left:6px solid var(--go);padding-left:10px}
@@ -55,8 +56,33 @@ input,select,textarea{border-radius:10px}
 #msg{border-radius:14px}
 @media(max-width:700px){nav button{margin:6px 3px;width:auto}}
 @media(prefers-reduced-motion:reduce){button,.btn{transition:none}button:hover{transform:none!important}}
+
+/* Student home and study */
+h1,h2,.stats b,.ring b,.card strong,.next strong{font-family:Sora,Archivo,sans-serif}
+.hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:20px;padding:32px clamp(20px,4vw,40px);border-radius:28px;color:#fff;background:radial-gradient(circle at 90% 0,#ff8a3dcc,transparent 45%),linear-gradient(120deg,#23106e,#5b21c9 55%,#c02677);box-shadow:0 18px 40px #3a1fc140}
+.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;border:28px solid #ffffff14;width:200px;height:200px;right:120px;top:-120px}.hero::after{width:120px;height:120px;left:-60px;bottom:-70px;right:auto;top:auto}
+.hero>*{position:relative;z-index:1}.hero>div:first-child{flex:1 1 260px}.hero h1{color:#fff;font-size:clamp(28px,5vw,44px);margin:6px 0 10px}.hero .tag{display:inline-block;background:#ffffff26;border-radius:20px;padding:4px 14px;font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;margin:0}
+.hero.slim{padding-top:24px;padding-bottom:16px}.hero.lesson{background:linear-gradient(120deg,var(--a),var(--b))}.big{font-size:96px;line-height:1;opacity:.35;font-weight:800}
+.ring{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(#ffc247 calc(var(--p)*1%),#ffffff2e 0)}.ring>div{width:118px;height:118px;border-radius:50%;background:#2a1478;display:grid;place-content:center;text-align:center}.ring b{font-size:30px;display:block;line-height:1.1}.ring span{font-size:13px;opacity:.85}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0}.stats>div{background:var(--card);border-radius:20px;padding:18px;border:1px solid var(--line);box-shadow:0 8px 22px #2a148014}.stats i{font-style:normal;font-size:22px;display:grid;place-items:center;width:44px;height:44px;border-radius:14px;background:#4b2fd61f}.stats .s2 i{background:#d6336c1f}.stats .s3 i{background:#ffa62b33}.stats b{display:block;font-size:28px;margin-top:10px}.stats span{color:var(--mute);font-size:14px;line-height:1.3;display:block}
+.badge{display:grid;place-items:center;flex:none;width:54px;height:54px;border-radius:18px;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;font:800 22px Sora,sans-serif}
+.next{display:flex;flex-wrap:wrap;align-items:center;gap:16px;background:var(--card);border:2px solid var(--a);border-radius:22px;padding:18px}.next>div{flex:1 1 200px;display:grid}.next strong{font-size:19px}.next small,.card small{color:var(--mute);font-size:14px;font-weight:500}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:16px;margin:12px 0 8px}
+button.card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:10px;text-align:left;background:var(--card);color:var(--ink);border:1px solid var(--line);border-top:7px solid var(--a);border-radius:22px;padding:20px;box-shadow:0 8px 22px #2a148014}.card strong{font-size:17px;line-height:1.3}.card .bar{width:100%}.card .bar i{background:linear-gradient(90deg,var(--a),var(--b))}.card em{font:800 30px Sora,sans-serif;color:var(--a);opacity:.55}
+h2.sub{display:flex;gap:14px;align-items:center;border:0;padding:0;margin-top:32px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:4px 22px 14px;margin:16px 0;box-shadow:0 8px 22px #2a14800f}.note h2{border:0;padding:0;margin:16px 0 10px;color:var(--a)}.note ul{list-style:none;padding:0;margin:0}.note li{max-width:none;position:relative;padding:8px 0 8px 28px;border-top:1px dashed var(--line)}.note li:first-child{border:0}.note li::before{content:"";position:absolute;left:4px;top:15px;width:10px;height:10px;border-radius:3px;background:linear-gradient(135deg,var(--a),var(--b))}
+.num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;margin-right:10px}.ex{border-left-color:var(--a)}.tip{background:#ffa62b26;border-radius:18px;padding:16px 20px;margin:16px 0}
+@media(prefers-color-scheme:dark){.note h2,.card em{filter:brightness(1.8)}}
+nav [data-view=home]::before{content:"🏠 "}nav [data-view=study]::before{content:"📖 "}nav [data-view=practice]::before{content:"📝 "}nav [data-view=fix]::before{content:"✅ "}nav [data-view=scores]::before{content:"📊 "}
+@media(max-width:560px){.stats{gap:8px}.stats>div{padding:12px}.stats b{font-size:21px}.stats span{font-size:12px}.ring{margin:auto}.big{display:none}}
 </style></head><body>
-<header><b>JAMB practice</b><div id="who"></div></header>
+<header><b class="brand"><svg viewBox="0 0 200 200" aria-hidden="true"><defs><linearGradient id="g400" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#23106e"/><stop offset="1" stop-color="#6d28d9"/></linearGradient></defs>
+<rect width="200" height="200" rx="46" fill="url(#g400)"/>
+<g fill="none" stroke="#fff" stroke-width="14" stroke-linecap="round" stroke-linejoin="round">
+<path d="M50 65 L25 116 H66 M54 94 V137"/>
+<rect x="88" y="65" width="32" height="72" rx="16"/>
+<rect x="142" y="65" width="32" height="72" rx="16" stroke="#ffa62b"/></g>
+<circle cx="158" cy="101" r="7" fill="#ffa62b"/></svg>400 Goals</b><div id="who"></div></header>
 <div class="wrap solo" id="wrap"><nav id="nav" aria-label="Menu"></nav><main id="app"><p>Opening the site...</p></main></div>
 <footer>Study practice for SS3 students. This is not an official JAMB website.</footer>
 <div id="msg" role="status" hidden></div>
