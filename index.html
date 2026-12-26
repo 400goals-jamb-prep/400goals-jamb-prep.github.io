@@ -35,6 +35,26 @@ footer{padding:16px;text-align:center;color:var(--mute);font-size:14px}
 details{border-top:1px solid var(--line);padding:12px 0}summary{cursor:pointer;font-weight:700;min-height:32px}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:12px;margin:0;font:16px/1.7 Consolas,monospace}
 body[aria-busy=true] button{opacity:.55;cursor:progress}
+
+/* Colourful theme */
+:root{--bg:light-dark(#f6f5ff,#0f1024);--ink:light-dark(#1d1b45,#f1f0ff);--soft:light-dark(#ebe8ff,#1d1f42);--line:light-dark(#d5d0f5,#3b3e73);--main:light-dark(#4b2fd6,#b3a6ff);--on:light-dark(#fff,#14123a);--mute:light-dark(#55537a,#bbb9dd);--card:light-dark(#fff,#181a38);--go:#ffa62b}
+header{background:linear-gradient(100deg,#3a1fc1,#8b2fd0 55%,#d6336c);color:#fff;padding:14px 20px;box-shadow:0 3px 14px #2a14804d}header>b{font-size:22px}header>b::before{content:"🎓 "}
+.sw button,#who button{border-color:#fff;color:#fff;background:#ffffff1f}.sw [aria-pressed=true]{background:#fff;color:#3a1fc1}
+nav button{margin:2px 8px;width:calc(100% - 16px);border-radius:12px;box-shadow:none}nav [aria-current]{background:linear-gradient(100deg,#4b2fd6,#8b2fd0);color:#fff}
+h1{color:var(--main);font-weight:800}h2{border-left:6px solid var(--go);padding-left:10px}
+button,.btn{border-radius:14px;transition:transform .12s,box-shadow .12s,filter .12s}
+button:hover:not(:disabled),.btn:hover{transform:translateY(-2px);box-shadow:0 6px 16px #2a148033;filter:brightness(1.05)}
+button.main{background:linear-gradient(100deg,#4b2fd6,#8b2fd0);border-color:transparent;color:#fff}
+button.go{background:linear-gradient(100deg,#ffb23e,#ff8a1f);border-color:transparent;color:#231a05}
+.it,details,.ex{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin:10px 0}.it{border-left:6px solid #8b2fd0}.ex{border-left:6px solid #0f9d8a}
+.nums>div{background:var(--card);border-radius:16px;padding:16px;border-top:6px solid #8b2fd0}.nums>div:nth-child(2){border-color:#d6336c}.nums>div:nth-child(3){border-color:#0f9d8a}.nums>div:nth-child(4){border-color:var(--go)}
+form,.ask{background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px #2a14801a}
+input,select,textarea{border-radius:10px}
+.bar,.bar i{border-radius:9px}.bar i{background:linear-gradient(90deg,#0f9d8a,#4b2fd6)}
+.opt{border:2px solid var(--line);border-radius:14px;margin:8px 0;background:var(--card);color:var(--ink)}.opt[aria-checked=true]{background:var(--soft);border-color:var(--main);color:var(--ink);font-weight:700}
+#msg{border-radius:14px}
+@media(max-width:700px){nav button{margin:6px 3px;width:auto}}
+@media(prefers-reduced-motion:reduce){button,.btn{transition:none}button:hover{transform:none!important}}
 </style></head><body>
 <header><b>JAMB practice</b><div id="who"></div></header>
 <div class="wrap solo" id="wrap"><nav id="nav" aria-label="Menu"></nav><main id="app"><p>Opening the site...</p></main></div>
